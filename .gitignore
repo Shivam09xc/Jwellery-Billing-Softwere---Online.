@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-electron/
+dist-license-manager/
+release/
+*.log
+.DS_Store
+Thumbs.db
+.env
+license-server/keys/
+license-server/data/
