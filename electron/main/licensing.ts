@@ -312,22 +312,22 @@ export async function deactivateLicenseOnline(
 ): Promise<{ ok: boolean; error?: string }> {
   const token = readStoredToken();
   const machineHash = getHashedMachineId();
-  if (!token) {
-    return { ok: false, error: 'No active license token on this device.' };
-  }
-  const meta = readServerMeta();
-  const baseUrl = assertSecureServerUrl(resolveServerUrl(serverUrl || meta?.server_url));
-  const res = await fetch(`${baseUrl}/api/licenses/deactivate`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-client-app': 'bs-jewellers-desktop'
-    },
-    body: JSON.stringify({ token, machine_hash: machineHash })
-  });
-  const data = (await res.json()) as { ok?: boolean; error?: string };
-  if (!res.ok || !data.ok) {
-    return { ok: false, error: data.error || `Deactivation failed (HTTP ${res.status}).` };
+  if (token) {
+    const meta = readServerMeta();
+    try {
+      const baseUrl = assertSecureServerUrl(resolveServerUrl(serverUrl || meta?.server_url));
+      await fetch(`${baseUrl}/api/licenses/deactivate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-client-app': 'bs-jewellers-desktop'
+        },
+        signal: AbortSignal.timeout(4000),
+        body: JSON.stringify({ token, machine_hash: machineHash })
+      });
+    } catch {
+      // Allow signing out locally even if the previous server is offline or unreachable
+    }
   }
   if (fs.existsSync(getTokenPath())) fs.unlinkSync(getTokenPath());
   if (fs.existsSync(getLicenseMetaPath())) fs.unlinkSync(getLicenseMetaPath());

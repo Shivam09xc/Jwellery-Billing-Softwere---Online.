@@ -214,6 +214,7 @@ export default function App() {
             lang={lang}
             onChangeLang={handleChangeLang}
             onShopUpdated={refreshData}
+            onLicenseChanged={refreshData}
           />
         )}
       </main>

@@ -33,6 +33,7 @@ interface SettingsPageProps {
   lang: AppLang;
   onChangeLang: (next: AppLang) => void;
   onShopUpdated: () => Promise<void>;
+  onLicenseChanged?: () => Promise<void>;
 }
 
 export function SettingsPage({
@@ -40,8 +41,11 @@ export function SettingsPage({
   licenseStatus,
   lang,
   onChangeLang,
-  onShopUpdated
+  onShopUpdated,
+  onLicenseChanged
 }: SettingsPageProps) {
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [name, setName] = useState(shop?.name ?? '');
   const [phone, setPhone] = useState(shop?.phone ?? '');
   const [gstin, setGstin] = useState(shop?.gstin ?? '');
@@ -965,7 +969,49 @@ export function SettingsPage({
 
       {/* License Status */}
       <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
-        <h2 className="text-sm font-semibold text-stone-800">License Status</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-stone-800">License Status</h2>
+          {!confirmSignOut ? (
+            <button
+              type="button"
+              onClick={() => setConfirmSignOut(true)}
+              className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+            >
+              Sign Out / Switch License Key
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-rose-700">Deactivate this PC&apos;s license?</span>
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={async () => {
+                  setSigningOut(true);
+                  try {
+                    await window.billingApi.deactivateLicenseOnline();
+                    if (onLicenseChanged) {
+                      await onLicenseChanged();
+                    }
+                  } finally {
+                    setSigningOut(false);
+                    setConfirmSignOut(false);
+                  }
+                }}
+                className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                {signingOut ? 'Signing Out...' : 'Confirm Sign Out'}
+              </button>
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => setConfirmSignOut(false)}
+                className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs text-stone-700 hover:bg-stone-100"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
         <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-3">
           <div className="rounded-lg bg-stone-50 p-3">
             <dt className="text-stone-500">Status &amp; Plan</dt>
