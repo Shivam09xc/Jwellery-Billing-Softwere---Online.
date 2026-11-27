@@ -5,6 +5,9 @@ import tailwindcss from '@tailwindcss/vite';
 import electron from 'vite-plugin-electron/simple';
 
 export default defineConfig({
+  define: {
+    __BS_LICENSE_SERVER_URL__: JSON.stringify(process.env.VITE_LICENSE_SERVER_URL || '')
+  },
   plugins: [
     react(),
     tailwindcss(),

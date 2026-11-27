@@ -63,7 +63,7 @@ const backupDbFile = path.join(__dirname, 'data', 'cloud-backups.json');
 const waStoreFile = path.join(__dirname, 'data', 'whatsapp-statuses.json');
 const privateKeyPem = loadPrivateKey(path.join(__dirname, 'keys'));
 const r2Config = getR2ConfigFromEnv();
-const PORT = Number(process.env.LICENSE_PORT || 4100);
+const PORT = Number(process.env.PORT || process.env.LICENSE_PORT || 4100);
 
 const licenseRepo = await createLicenseRepository({
   mongoUri: process.env.MONGODB_URI,
@@ -74,8 +74,14 @@ const licenseRepo = await createLicenseRepository({
 await seedDefaultAdmin(licenseRepo);
 
 const app = express();
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10mb' }));
+
+const allowedAdminOrigins = String(process.env.ALLOWED_ADMIN_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
 
 const activationRateLimiter = createRateLimiter({
   windowMs: 10 * 60 * 1000,
@@ -93,7 +99,15 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const reqOrigin = String(req.headers.origin || '').replace(/\/+$/, '');
+  if (allowedAdminOrigins.length > 0) {
+    if (reqOrigin && allowedAdminOrigins.includes(reqOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Vary', 'Origin');
+    }
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
   res.setHeader(
     'Access-Control-Allow-Headers',

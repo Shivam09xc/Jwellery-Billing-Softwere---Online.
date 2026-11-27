@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { DEFAULT_LICENSE_SERVER_URL } from '@shared/appConfig';
 import { assertSecureServerUrl } from '@shared/licenseCommon';
 import {
   Activity,
@@ -37,7 +38,7 @@ const STATUS_BADGES: Record<string, string> = {
 
 export function App() {
   const [serverUrl, setServerUrl] = useState(
-    () => sessionStorage.getItem('bs_lm_server') || 'http://localhost:4100'
+    () => sessionStorage.getItem('bs_lm_server') || DEFAULT_LICENSE_SERVER_URL
   );
   const [token, setToken] = useState(() => sessionStorage.getItem('bs_lm_token') || '');
   const [adminName, setAdminName] = useState(() => sessionStorage.getItem('bs_lm_user') || '');

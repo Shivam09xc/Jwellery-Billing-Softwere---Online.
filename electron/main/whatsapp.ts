@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, shell } from 'electron';
+import { resolveServerUrl } from '@shared/appConfig';
 import type { SendBillWhatsAppResult, WhatsAppMessageRecord } from '@shared/types';
 import { formatPaiseAsInr } from '@shared/units';
 import {
@@ -50,10 +51,7 @@ async function dispatchCloudSend(
   thankYouMessage: string
 ): Promise<SendBillWhatsAppResult> {
   const shop = getShop();
-  const serverUrl = (shop.whatsapp_server_url || shop.license_server_url || 'http://localhost:4100').replace(
-    /\/+$/,
-    ''
-  );
+  const serverUrl = resolveServerUrl(shop.whatsapp_server_url || shop.license_server_url);
   const pdfBase64 = fs.readFileSync(pdfPath).toString('base64');
 
   try {
@@ -225,10 +223,7 @@ export async function retryWhatsAppMessage(messageId: number): Promise<SendBillW
 
 export async function syncWhatsAppStatuses() {
   const shop = getShop();
-  const serverUrl = (shop.whatsapp_server_url || shop.license_server_url || 'http://localhost:4100').replace(
-    /\/+$/,
-    ''
-  );
+  const serverUrl = resolveServerUrl(shop.whatsapp_server_url || shop.license_server_url);
   try {
     const res = await fetch(`${serverUrl}/whatsapp/statuses`);
     if (res.ok) {

@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Trash2
 } from 'lucide-react';
+import { resolveServerUrl } from '@shared/appConfig';
 import type { LicenseValidationResult } from '@shared/licenseCommon';
 import type {
   BackupSettings,
@@ -47,9 +48,7 @@ export function SettingsPage({
   const [invoicePrefix, setInvoicePrefix] = useState(shop?.invoice_prefix ?? 'INV');
   const [address, setAddress] = useState(shop?.address ?? '');
   const [waMode, setWaMode] = useState<WhatsAppMode>(shop?.whatsapp_mode ?? 'WEB');
-  const [waServerUrl, setWaServerUrl] = useState(
-    shop?.whatsapp_server_url ?? 'http://localhost:4100'
-  );
+  const [waServerUrl, setWaServerUrl] = useState(resolveServerUrl(shop?.whatsapp_server_url));
   const [waTemplateEn, setWaTemplateEn] = useState(
     shop?.whatsapp_template_en || DEFAULT_WHATSAPP_TEMPLATE_EN
   );
@@ -85,7 +84,7 @@ export function SettingsPage({
       setInvoicePrefix(shop.invoice_prefix);
       setAddress(shop.address);
       setWaMode(shop.whatsapp_mode ?? 'WEB');
-      setWaServerUrl(shop.whatsapp_server_url || 'http://localhost:4100');
+      setWaServerUrl(resolveServerUrl(shop.whatsapp_server_url));
       setWaTemplateEn(shop.whatsapp_template_en || DEFAULT_WHATSAPP_TEMPLATE_EN);
       setWaTemplateHi(shop.whatsapp_template_hi || DEFAULT_WHATSAPP_TEMPLATE_HI);
     }
@@ -569,7 +568,7 @@ export function SettingsPage({
             </label>
             <input
               type="url"
-              value={cloudSettings?.server_url ?? 'http://localhost:4100'}
+              value={resolveServerUrl(cloudSettings?.server_url)}
               onChange={(e) =>
                 setCloudSettings((prev) =>
                   prev ? { ...prev, server_url: e.target.value } : prev

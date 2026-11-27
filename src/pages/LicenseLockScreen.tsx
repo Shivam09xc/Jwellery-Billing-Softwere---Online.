@@ -9,6 +9,7 @@ import {
   Wifi,
   WifiOff
 } from 'lucide-react';
+import { DEFAULT_LICENSE_SERVER_URL } from '@shared/appConfig';
 import { isValidLicenseKeyFormat, type LicenseValidationResult } from '@shared/licenseCommon';
 
 interface LicenseLockScreenProps {
@@ -22,7 +23,7 @@ export function LicenseLockScreen({
   onActivated,
   onRecheck
 }: LicenseLockScreenProps) {
-  const [serverUrl, setServerUrl] = useState('http://localhost:4100');
+  const [serverUrl, setServerUrl] = useState(DEFAULT_LICENSE_SERVER_URL);
   const [licenseKey, setLicenseKey] = useState('');
   const [offlineToken, setOfflineToken] = useState('');
   const [showOffline, setShowOffline] = useState(false);

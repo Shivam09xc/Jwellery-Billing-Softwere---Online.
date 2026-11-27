@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { app, safeStorage } from 'electron';
 import { machineIdSync } from 'node-machine-id';
+import { DEFAULT_LICENSE_SERVER_URL, resolveServerUrl } from '@shared/appConfig';
 import { LICENSE_PUBLIC_KEY_PEM } from '@shared/licensePublicKey';
 import {
   assertSecureServerUrl,
@@ -152,7 +153,7 @@ export function getLicenseStatus(): LicenseValidationResult {
 }
 
 export async function checkLicenseServerConnection(
-  serverUrl = 'http://localhost:4100'
+  serverUrl = DEFAULT_LICENSE_SERVER_URL
 ): Promise<{ online: boolean; serverUrl: string; error?: string }> {
   const baseUrl = assertSecureServerUrl(serverUrl);
   try {
@@ -240,7 +241,7 @@ export async function validateLicenseOnline(
   }
 
   const meta = readServerMeta();
-  const baseUrl = assertSecureServerUrl(serverUrl || meta?.server_url || 'http://localhost:4100');
+  const baseUrl = assertSecureServerUrl(resolveServerUrl(serverUrl || meta?.server_url));
 
   try {
     const res = await fetch(`${baseUrl}/api/licenses/validate`, {
@@ -315,7 +316,7 @@ export async function deactivateLicenseOnline(
     return { ok: false, error: 'No active license token on this device.' };
   }
   const meta = readServerMeta();
-  const baseUrl = assertSecureServerUrl(serverUrl || meta?.server_url || 'http://localhost:4100');
+  const baseUrl = assertSecureServerUrl(resolveServerUrl(serverUrl || meta?.server_url));
   const res = await fetch(`${baseUrl}/api/licenses/deactivate`, {
     method: 'POST',
     headers: {

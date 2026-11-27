@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, dialog } from 'electron';
+import { DEFAULT_LICENSE_SERVER_URL } from '@shared/appConfig';
 import { computeRetentionPlan } from '@shared/cloudBackupRetention';
 import { shouldRunCloseBackup, shouldRunDailyCloudBackup } from '@shared/cloudBackupSchedule';
 import type {
@@ -22,7 +23,7 @@ import { getHashedMachineId, getLicenseStatus } from './licensing';
 
 const DEFAULT_SETTINGS: CloudBackupSettings = {
   enabled: false,
-  server_url: 'http://localhost:4100',
+  server_url: DEFAULT_LICENSE_SERVER_URL,
   auto_daily: true,
   backup_on_close: true,
   close_backup_min_age_hours: 6,

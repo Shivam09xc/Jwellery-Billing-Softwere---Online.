@@ -5,6 +5,12 @@ import path from 'node:path';
 export const ALLOWED_PLANS = [1, 7, 30, 180, 365];
 
 export function loadPrivateKey(keysDir) {
+  const envKey = process.env.LICENSE_PRIVATE_KEY_PEM
+    ? String(process.env.LICENSE_PRIVATE_KEY_PEM).replace(/\\n/g, '\n').trim()
+    : '';
+  if (envKey) {
+    return envKey;
+  }
   const keyPath = path.join(keysDir, 'ed25519-private.pem');
   return fs.readFileSync(keyPath, 'utf8');
 }
