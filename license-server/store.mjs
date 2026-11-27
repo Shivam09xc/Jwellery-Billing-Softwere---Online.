@@ -4,11 +4,32 @@ import path from 'node:path';
 
 export const ALLOWED_PLANS = [1, 7, 30, 180, 365];
 
+export function normalizePrivateKeyPem(raw) {
+  let pem = String(raw || '').trim();
+  if (
+    (pem.startsWith('"') && pem.endsWith('"')) ||
+    (pem.startsWith("'") && pem.endsWith("'"))
+  ) {
+    pem = pem.slice(1, -1).trim();
+  }
+  pem = pem.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/\r\n/g, '\n');
+
+  const match = pem.match(/-----BEGIN ([A-Z0-9 ]+)-----([\s\S]+?)-----END \1-----/);
+  if (match) {
+    const label = match[1];
+    const body = match[2].replace(/\s+/g, '');
+    const lines = body.match(/.{1,64}/g) || [];
+    return `-----BEGIN ${label}-----\n${lines.join('\n')}\n-----END ${label}-----\n`;
+  }
+  return pem;
+}
+
 export function loadPrivateKey(keysDir) {
   const envKey = process.env.LICENSE_PRIVATE_KEY_PEM
-    ? String(process.env.LICENSE_PRIVATE_KEY_PEM).replace(/\\n/g, '\n').trim()
+    ? normalizePrivateKeyPem(process.env.LICENSE_PRIVATE_KEY_PEM)
     : '';
   if (envKey) {
+    crypto.createPrivateKey(envKey);
     return envKey;
   }
   const keyPath = path.join(keysDir, 'ed25519-private.pem');

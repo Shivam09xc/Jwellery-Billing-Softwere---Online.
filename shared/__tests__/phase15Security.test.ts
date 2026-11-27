@@ -21,6 +21,8 @@ import {
 } from '../../license-server/licenseService.mjs';
 // @ts-expect-error ESM server module
 import { createRateLimiter } from '../../license-server/security.mjs';
+// @ts-expect-error ESM server module
+import { normalizePrivateKeyPem } from '../../license-server/store.mjs';
 
 const tempDirs: string[] = [];
 
@@ -261,5 +263,16 @@ describe('Phase 15.7 – Security & Full Licensing Test Matrix', () => {
     expect(successes).toHaveLength(1);
     expect(rejections).toHaveLength(1);
     expect(rejections[0].statusCode).toBe(403);
+  });
+
+  it('normalizes single-line and escaped LICENSE_PRIVATE_KEY_PEM values for Render', () => {
+    const { privateKey } = makeKeyPair();
+    const singleLine = `"${privateKey.replace(/\r?\n/g, ' ')}"`;
+    const normalized = normalizePrivateKeyPem(singleLine);
+    expect(() => crypto.createPrivateKey(normalized)).not.toThrow();
+
+    const escaped = privateKey.replace(/\r?\n/g, '\\n');
+    const normalizedEscaped = normalizePrivateKeyPem(escaped);
+    expect(() => crypto.createPrivateKey(normalizedEscaped)).not.toThrow();
   });
 });
