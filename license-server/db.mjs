@@ -8,6 +8,7 @@ export const COLLECTIONS = {
   ACTIVATIONS: 'activations',
   ADMIN_USERS: 'admin_users',
   AUDIT_LOGS: 'license_audit_logs',
+  CLOUD_BACKUPS: 'cloud_backups',
   MIGRATIONS: 'schema_migrations'
 };
 
@@ -51,6 +52,24 @@ export const MONGO_MIGRATIONS = [
         { key: { log_id: 1 }, unique: true, name: 'uniq_log_id' },
         { key: { license_id: 1, created_at: -1 }, name: 'idx_audit_license_time' },
         { key: { created_at: -1 }, name: 'idx_audit_time' }
+      ]);
+    }
+  },
+  {
+    version: 2,
+    name: '002_cloud_backups_collection_and_indexes',
+    up: async (db) => {
+      const existing = await db.listCollections({ name: COLLECTIONS.CLOUD_BACKUPS }).toArray();
+      if (existing.length === 0) {
+        await db.createCollection(COLLECTIONS.CLOUD_BACKUPS);
+      }
+      await db.collection(COLLECTIONS.CLOUD_BACKUPS).createIndexes([
+        { key: { id: 1 }, unique: true, name: 'uniq_cloud_backup_id' },
+        {
+          key: { customerKey: 1, status: 1, createdAt: -1 },
+          name: 'idx_cloud_backup_customer_status_time'
+        },
+        { key: { customerKey: 1, sha256: 1 }, name: 'idx_cloud_backup_customer_sha' }
       ]);
     }
   }
@@ -198,6 +217,41 @@ export class MongoLicenseRepo {
       .sort({ created_at: -1 })
       .limit(limit)
       .toArray();
+  }
+
+  async insertBackupRecord(doc) {
+    await this.db.collection(COLLECTIONS.CLOUD_BACKUPS).insertOne(doc);
+    return doc;
+  }
+
+  async findBackupById(backupId) {
+    return this.db.collection(COLLECTIONS.CLOUD_BACKUPS).findOne({ id: backupId });
+  }
+
+  async findUploadedBackupBySha(customerKey, sha256) {
+    return this.db
+      .collection(COLLECTIONS.CLOUD_BACKUPS)
+      .findOne({ customerKey, status: 'uploaded', sha256 });
+  }
+
+  async listCustomerUploadedBackups(customerKey) {
+    return this.db
+      .collection(COLLECTIONS.CLOUD_BACKUPS)
+      .find({ customerKey, status: 'uploaded' })
+      .sort({ createdAt: -1 })
+      .toArray();
+  }
+
+  async updateBackupRecord(backupId, patch) {
+    await this.db
+      .collection(COLLECTIONS.CLOUD_BACKUPS)
+      .updateOne({ id: backupId }, { $set: patch });
+    return this.findBackupById(backupId);
+  }
+
+  async deleteBackupRecord(backupId) {
+    const res = await this.db.collection(COLLECTIONS.CLOUD_BACKUPS).deleteOne({ id: backupId });
+    return res.deletedCount > 0;
   }
 }
 
@@ -418,6 +472,54 @@ export class JsonLicenseRepo {
     return rows
       .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
       .slice(0, limit);
+  }
+
+  async insertBackupRecord(doc) {
+    const db = this._read();
+    if (!Array.isArray(db.cloud_backups)) db.cloud_backups = [];
+    db.cloud_backups.push(doc);
+    this._write(db);
+    return doc;
+  }
+
+  async findBackupById(backupId) {
+    const rows = this._read().cloud_backups || [];
+    return rows.find((b) => b.id === backupId) || null;
+  }
+
+  async findUploadedBackupBySha(customerKey, sha256) {
+    const rows = this._read().cloud_backups || [];
+    return (
+      rows.find(
+        (b) => b.customerKey === customerKey && b.status === 'uploaded' && b.sha256 === sha256
+      ) || null
+    );
+  }
+
+  async listCustomerUploadedBackups(customerKey) {
+    const rows = this._read().cloud_backups || [];
+    return rows
+      .filter((b) => b.customerKey === customerKey && b.status === 'uploaded')
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  }
+
+  async updateBackupRecord(backupId, patch) {
+    const db = this._read();
+    if (!Array.isArray(db.cloud_backups)) db.cloud_backups = [];
+    const idx = db.cloud_backups.findIndex((b) => b.id === backupId);
+    if (idx === -1) return null;
+    db.cloud_backups[idx] = { ...db.cloud_backups[idx], ...patch };
+    this._write(db);
+    return db.cloud_backups[idx];
+  }
+
+  async deleteBackupRecord(backupId) {
+    const db = this._read();
+    if (!Array.isArray(db.cloud_backups)) return false;
+    const before = db.cloud_backups.length;
+    db.cloud_backups = db.cloud_backups.filter((b) => b.id !== backupId);
+    this._write(db);
+    return db.cloud_backups.length < before;
   }
 }
 

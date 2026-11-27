@@ -108,11 +108,7 @@ export function authenticateBackupRequest({
   };
 }
 
-export function getCustomerQuotaSummary(backupDbFile, customerKey, r2Config) {
-  const store = readJsonStore(backupDbFile, { backups: {} });
-  const records = Object.values(store.backups || {}).filter(
-    (b) => b.customerKey === customerKey && b.status === 'uploaded'
-  );
+function buildQuotaSummary(records, r2Config) {
   const usedBytes = records.reduce((sum, b) => sum + Number(b.sizeBytes || 0), 0);
   return {
     used_bytes: usedBytes,
@@ -123,7 +119,24 @@ export function getCustomerQuotaSummary(backupDbFile, customerKey, r2Config) {
   };
 }
 
+export function getCustomerQuotaSummary(backupDbFile, customerKey, r2Config) {
+  const store = readJsonStore(backupDbFile, { backups: {} });
+  const records = Object.values(store.backups || {}).filter(
+    (b) => b.customerKey === customerKey && b.status === 'uploaded'
+  );
+  return buildQuotaSummary(records, r2Config);
+}
+
+async function resolveQuotaSummary({ backupRepo, backupDbFile, customerKey, r2Config }) {
+  if (backupRepo) {
+    const records = await backupRepo.listCustomerUploadedBackups(customerKey);
+    return buildQuotaSummary(records, r2Config);
+  }
+  return getCustomerQuotaSummary(backupDbFile, customerKey, r2Config);
+}
+
 export async function createBackupUploadUrl({
+  backupRepo = null,
   backupDbFile,
   r2Config,
   customerKey,
@@ -170,7 +183,7 @@ export async function createBackupUploadUrl({
     };
   }
 
-  const quota = getCustomerQuotaSummary(backupDbFile, customerKey, r2Config);
+  const quota = await resolveQuotaSummary({ backupRepo, backupDbFile, customerKey, r2Config });
   if (quota.used_bytes + size > quota.quota_bytes) {
     return {
       ok: false,
@@ -180,10 +193,11 @@ export async function createBackupUploadUrl({
     };
   }
 
-  const store = readJsonStore(backupDbFile, { backups: {} });
-  const existingDuplicate = Object.values(store.backups || {}).find(
-    (b) => b.customerKey === customerKey && b.status === 'uploaded' && b.sha256 === normalizedSha
-  );
+  const existingDuplicate = backupRepo
+    ? await backupRepo.findUploadedBackupBySha(customerKey, normalizedSha)
+    : Object.values(readJsonStore(backupDbFile, { backups: {} }).backups || {}).find(
+        (b) => b.customerKey === customerKey && b.status === 'uploaded' && b.sha256 === normalizedSha
+      );
   if (existingDuplicate) {
     return {
       ok: true,
@@ -209,7 +223,7 @@ export async function createBackupUploadUrl({
     now
   });
 
-  store.backups[backupId] = {
+  const newRecord = {
     id: backupId,
     customerKey,
     objectKey,
@@ -222,7 +236,13 @@ export async function createBackupUploadUrl({
     createdAt: now.toISOString(),
     status: 'pending'
   };
-  writeJsonStore(backupDbFile, store);
+  if (backupRepo) {
+    await backupRepo.insertBackupRecord(newRecord);
+  } else {
+    const store = readJsonStore(backupDbFile, { backups: {} });
+    store.backups[backupId] = newRecord;
+    writeJsonStore(backupDbFile, store);
+  }
 
   return {
     ok: true,
@@ -240,14 +260,15 @@ export async function createBackupUploadUrl({
 }
 
 export async function confirmBackupUpload({
+  backupRepo = null,
   backupDbFile,
   r2Config,
   customerKey,
   backupId,
   verifyRemote = true
 }) {
-  const store = readJsonStore(backupDbFile, { backups: {} });
-  const record = store.backups?.[backupId];
+  const store = backupRepo ? null : readJsonStore(backupDbFile, { backups: {} });
+  const record = backupRepo ? await backupRepo.findBackupById(backupId) : store.backups?.[backupId];
   if (!record) {
     return { ok: false, statusCode: 404, error: 'Backup record not found.' };
   }
@@ -270,8 +291,12 @@ export async function confirmBackupUpload({
     });
     if (headerBytes.toString('ascii') !== ENCRYPTED_MAGIC_HEADER) {
       await deleteR2Object({ config: r2Config, objectKey: record.objectKey });
-      delete store.backups[backupId];
-      writeJsonStore(backupDbFile, store);
+      if (backupRepo) {
+        await backupRepo.deleteBackupRecord(backupId);
+      } else {
+        delete store.backups[backupId];
+        writeJsonStore(backupDbFile, store);
+      }
       return {
         ok: false,
         statusCode: 400,
@@ -280,9 +305,14 @@ export async function confirmBackupUpload({
     }
   }
 
-  record.status = 'uploaded';
-  record.confirmedAt = new Date().toISOString();
-  writeJsonStore(backupDbFile, store);
+  const confirmedAt = new Date().toISOString();
+  if (backupRepo) {
+    await backupRepo.updateBackupRecord(backupId, { status: 'uploaded', confirmedAt });
+  } else {
+    record.status = 'uploaded';
+    record.confirmedAt = confirmedAt;
+    writeJsonStore(backupDbFile, store);
+  }
 
   return {
     ok: true,
@@ -294,38 +324,68 @@ export async function confirmBackupUpload({
       sha256: record.sha256,
       schema_version: record.schemaVersion,
       created_at: record.createdAt,
-      confirmed_at: record.confirmedAt
+      confirmed_at: confirmedAt
     },
-    quota: getCustomerQuotaSummary(backupDbFile, customerKey, r2Config)
+    quota: await resolveQuotaSummary({ backupRepo, backupDbFile, customerKey, r2Config })
   };
 }
 
 export function listCustomerBackups({ backupDbFile, r2Config, customerKey }) {
-  const store = readJsonStore(backupDbFile, { backups: {} });
-  const backups = Object.values(store.backups || {})
+  const rows = Object.values(readJsonStore(backupDbFile, { backups: {} }).backups || {})
     .filter((b) => b.customerKey === customerKey && b.status === 'uploaded')
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .map((b) => ({
-      id: b.id,
-      file_name: b.fileName,
-      size_bytes: b.sizeBytes,
-      sha256: b.sha256,
-      schema_version: b.schemaVersion,
-      app_version: b.appVersion || '0.1.0',
-      device_id: b.deviceId || 'unknown-device',
-      status: b.status,
-      created_at: b.createdAt
-    }));
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+  const backups = rows.map((b) => ({
+    id: b.id,
+    file_name: b.fileName,
+    size_bytes: b.sizeBytes,
+    sha256: b.sha256,
+    schema_version: b.schemaVersion,
+    app_version: b.appVersion || '0.1.0',
+    device_id: b.deviceId || 'unknown-device',
+    status: b.status,
+    created_at: b.createdAt
+  }));
 
   return {
     ok: true,
     statusCode: 200,
     backups,
-    quota: getCustomerQuotaSummary(backupDbFile, customerKey, r2Config)
+    quota: buildQuotaSummary(rows, r2Config)
+  };
+}
+
+export async function listCustomerBackupsAsync({
+  backupRepo = null,
+  backupDbFile,
+  r2Config,
+  customerKey
+}) {
+  if (!backupRepo) {
+    return listCustomerBackups({ backupDbFile, r2Config, customerKey });
+  }
+  const rows = await backupRepo.listCustomerUploadedBackups(customerKey);
+  const backups = rows.map((b) => ({
+    id: b.id,
+    file_name: b.fileName,
+    size_bytes: b.sizeBytes,
+    sha256: b.sha256,
+    schema_version: b.schemaVersion,
+    app_version: b.appVersion || '0.1.0',
+    device_id: b.deviceId || 'unknown-device',
+    status: b.status,
+    created_at: b.createdAt
+  }));
+  return {
+    ok: true,
+    statusCode: 200,
+    backups,
+    quota: buildQuotaSummary(rows, r2Config)
   };
 }
 
 export async function createBackupDownloadUrl({
+  backupRepo = null,
   backupDbFile,
   r2Config,
   customerKey,
@@ -336,8 +396,9 @@ export async function createBackupDownloadUrl({
     return { ok: false, statusCode: 503, error: 'Cloud backup storage (R2) is not configured.' };
   }
 
-  const store = readJsonStore(backupDbFile, { backups: {} });
-  const record = store.backups?.[backupId];
+  const record = backupRepo
+    ? await backupRepo.findBackupById(backupId)
+    : readJsonStore(backupDbFile, { backups: {} }).backups?.[backupId];
   if (!record) {
     return { ok: false, statusCode: 404, error: 'Backup not found.' };
   }
@@ -372,14 +433,15 @@ export async function createBackupDownloadUrl({
 }
 
 export async function deleteCustomerBackup({
+  backupRepo = null,
   backupDbFile,
   r2Config,
   customerKey,
   backupId,
   deleteRemote = true
 }) {
-  const store = readJsonStore(backupDbFile, { backups: {} });
-  const record = store.backups?.[backupId];
+  const store = backupRepo ? null : readJsonStore(backupDbFile, { backups: {} });
+  const record = backupRepo ? await backupRepo.findBackupById(backupId) : store.backups?.[backupId];
   if (!record) {
     return { ok: false, statusCode: 404, error: 'Backup not found.' };
   }
@@ -391,13 +453,17 @@ export async function deleteCustomerBackup({
     await deleteR2Object({ config: r2Config, objectKey: record.objectKey });
   }
 
-  delete store.backups[backupId];
-  writeJsonStore(backupDbFile, store);
+  if (backupRepo) {
+    await backupRepo.deleteBackupRecord(backupId);
+  } else {
+    delete store.backups[backupId];
+    writeJsonStore(backupDbFile, store);
+  }
 
   return {
     ok: true,
     statusCode: 200,
     deleted_id: backupId,
-    quota: getCustomerQuotaSummary(backupDbFile, customerKey, r2Config)
+    quota: await resolveQuotaSummary({ backupRepo, backupDbFile, customerKey, r2Config })
   };
 }

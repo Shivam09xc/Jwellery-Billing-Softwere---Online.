@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, dialog } from 'electron';
-import { DEFAULT_LICENSE_SERVER_URL } from '@shared/appConfig';
+import { DEFAULT_LICENSE_SERVER_URL, resolveServerUrl } from '@shared/appConfig';
 import { computeRetentionPlan } from '@shared/cloudBackupRetention';
 import { shouldRunCloseBackup, shouldRunDailyCloudBackup } from '@shared/cloudBackupSchedule';
 import type {
@@ -62,7 +62,7 @@ export function getCloudBackupSettings(): CloudBackupSettings {
     const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<CloudBackupSettings>;
     return {
       enabled: Boolean(parsed.enabled ?? DEFAULT_SETTINGS.enabled),
-      server_url: String(parsed.server_url || DEFAULT_SETTINGS.server_url).trim(),
+      server_url: resolveServerUrl(parsed.server_url),
       auto_daily: Boolean(parsed.auto_daily ?? DEFAULT_SETTINGS.auto_daily),
       backup_on_close: Boolean(parsed.backup_on_close ?? DEFAULT_SETTINGS.backup_on_close),
       close_backup_min_age_hours: Number(

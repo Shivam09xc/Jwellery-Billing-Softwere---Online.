@@ -11,7 +11,7 @@ function readConfiguredServerUrl(): string {
   if (procEnv && procEnv.trim()) {
     return procEnv.trim().replace(/\/+$/, '');
   }
-  return 'http://localhost:4100';
+  return 'https://bs-jewellers-license-api.onrender.com';
 }
 
 export const DEFAULT_LICENSE_SERVER_URL = readConfiguredServerUrl();

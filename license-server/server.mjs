@@ -36,7 +36,7 @@ import {
   createBackupDownloadUrl,
   createBackupUploadUrl,
   deleteCustomerBackup,
-  listCustomerBackups
+  listCustomerBackupsAsync
 } from './cloudBackup.mjs';
 
 function loadEnvFile(envPath) {
@@ -507,6 +507,7 @@ app.post('/backup/upload-url', async (req, res) => {
   if (!auth) return;
   try {
     const result = await createBackupUploadUrl({
+      backupRepo: licenseRepo,
       backupDbFile,
       r2Config,
       customerKey: auth.customerKey,
@@ -528,6 +529,7 @@ app.post('/backup/confirm', async (req, res) => {
   if (!auth) return;
   try {
     const result = await confirmBackupUpload({
+      backupRepo: licenseRepo,
       backupDbFile,
       r2Config,
       customerKey: auth.customerKey,
@@ -542,7 +544,8 @@ app.post('/backup/confirm', async (req, res) => {
 app.get('/backup/list', async (req, res) => {
   const auth = await requireBackupAuth(req, res);
   if (!auth) return;
-  const result = listCustomerBackups({
+  const result = await listCustomerBackupsAsync({
+    backupRepo: licenseRepo,
     backupDbFile,
     r2Config,
     customerKey: auth.customerKey
@@ -555,6 +558,7 @@ app.get('/backup/download-url', async (req, res) => {
   if (!auth) return;
   const backupId = String(req.query.backup_id || '');
   const result = await createBackupDownloadUrl({
+    backupRepo: licenseRepo,
     backupDbFile,
     r2Config,
     customerKey: auth.customerKey,
@@ -568,6 +572,7 @@ app.delete('/backup/:id', async (req, res) => {
   if (!auth) return;
   try {
     const result = await deleteCustomerBackup({
+      backupRepo: licenseRepo,
       backupDbFile,
       r2Config,
       customerKey: auth.customerKey,
